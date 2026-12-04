@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+project=$(cd "$(dirname "$0")/../.." && pwd)
+image=${MANUS_IMAGE:-dexhand-teleop:manus-3.1.1}
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-42} ROS_LOCALHOST_ONLY=${ROS_LOCALHOST_ONLY:-1}
+if [[ ${1:-} == publisher ]]; then
+    nodes=$(bash -c 'source /opt/ros/humble/setup.bash && ros2 node list --no-daemon --spin-time 2')
+    if grep -Fxq /manus_data_publisher <<< "$nodes"; then
+        echo "MANUS publisher already running on ROS_DOMAIN_ID=$ROS_DOMAIN_ID"
+        exit 0
+    fi
+    config="$project/.runtime/manus-config"
+    if [[ ! -d $config/Manus ]]; then
+        mkdir -p "$config"
+        if [[ -d $HOME/.config/Manus ]]; then
+            cp -R "$HOME/.config/Manus" "$config/"
+        fi
+    fi
+    usb=$(lsusb -d 3325:0049 | awk 'NR==1 {gsub(":","",$4); print "/dev/bus/usb/"$2"/"$4}')
+    [[ -c $usb ]] || { echo 'MANUS dongle 3325:0049 not found' >&2; exit 1; }
+    exec docker run --rm --init -i --name bench2dex-manus-publisher --network host --ipc host \
+        --cap-drop ALL --device "$usb:$usb:rw" --user "$(id -u):$(stat -c %g "$usb")" \
+        -w /tmp -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config -e ROS_DOMAIN_ID -e ROS_LOCALHOST_ONLY -e ROS_LOG_DIR=/tmp/ros \
+        --mount "type=bind,src=$config,dst=/tmp/config" \
+        "$image" /opt/manus_ws/install/manus_ros2/lib/manus_ros2/manus_data_publisher
+fi
+script=control.py
+case ${1:-} in
+    read|nudge) script=probe.py ;;
+    index|all) ;;
+    *) echo "usage: $0 {publisher|read|nudge|index|all} [--move] [--seconds N]" >&2; exit 2 ;;
+esac
+device=()
+if [[ $script == probe.py || " $* " == *" --move "* ]]; then
+    port=${RH5DG2_PORT:-}
+    if [[ -z $port ]]; then
+        shopt -s nullglob
+        adapters=(/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_*)
+        if [[ ${#adapters[@]} != 1 ]]; then
+            echo "Found ${#adapters[@]} FTDI adapters; set RH5DG2_PORT to the hand adapter" >&2
+            exit 1
+        fi
+        port=${adapters[0]}
+    fi
+    [[ -c $port ]] || { echo "Missing serial adapter: $port" >&2; exit 1; }
+    device=(--device "$port:/dev/ttyUSB0:rw" --group-add "$(stat -Lc %g "$port")")
+fi
+exec docker run --rm --init -i --network host --ipc host --read-only --cap-drop ALL \
+    --tmpfs /tmp:rw --user "$(id -u):$(id -g)" "${device[@]}" \
+    -e HOME=/tmp -e ROS_LOG_DIR=/tmp/ros -e MPLCONFIGDIR=/tmp/mpl -e PYTHONDONTWRITEBYTECODE=1 \
+    -e ROS_DOMAIN_ID -e ROS_LOCALHOST_ONLY -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+    -e URDF_ZOO_DIR="$project/.runtime/URDF-Zoo" \
+    --mount "type=bind,src=$project,dst=$project,readonly" -w "$project" \
+    "$image" "$project/.venv/bin/python" "hardware/rh5dg2/$script" "$@"

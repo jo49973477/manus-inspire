@@ -96,3 +96,6 @@ output_zdj/
 outputs/
 .codex
 docs/
+# Local real-hand runtime (vendor model and Python environment)
+/.runtime/
+/.venv/

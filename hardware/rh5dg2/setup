@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if [[ ! -x .venv/bin/python ]]; then
+    uv venv --python /usr/bin/python3 --system-site-packages .venv
+fi
+uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cpu 'torch==2.7.1+cpu'
+uv pip install --python .venv/bin/python 'dex-retargeting==0.4.6' 'numpy==1.26.4' 'pyserial==3.5' PyYAML
+python3 hardware/rh5dg2/assets.py

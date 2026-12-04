@@ -40,6 +40,10 @@
 
 ---
 
+## 실물 오른손 조종 (Ubuntu 22.04)
+
+MANUS 오른손 장갑으로 Inspire RH5DG2-E2R-T1을 조종하는 시작·종료 명령과 실측 결과는 [실물 손 README](hardware/rh5dg2/README.md)에 있다.
+
 ## 📰 News
 - 🏆 **The [Bench2Dex Leaderboard](https://bench2dex.github.io/Bench2Dex-Leaderboard/) is live!** We welcome PRs with policy results on [Leaderboard repository](https://github.com/Bench2Dex/Bench2Dex-Leaderboard#readme) and matching original Bench2Dex evaluation logs on [HF Leaderboard repository](https://huggingface.co/datasets/Bench2Dex/Leaderboard#readme). Sanitize all submitted files and follow the linked submission guidelines.
 - 🛠️ Fixed several known issues with Pi0.5 policy.
